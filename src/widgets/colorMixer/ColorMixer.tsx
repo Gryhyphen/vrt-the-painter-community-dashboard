@@ -1,9 +1,10 @@
-import Select from "react-select";
 import PigmentData from "../../assets/pigmentCombos/data/enriched/enrichedPigments.json";
 import { useMemo, useState } from "react";
 import lunr from "lunr";
 import LandmarkData from "../../assets/worldData/landmarksGeo.json";
 import BackgroundData from "../../assets/worldData/mapimages/backgroundGeo.json";
+import AsyncSelect from "react-select/async";
+import searchService from "./search/searchService";
 
 const symmetricalKnownCombos = PigmentData.flatMap((x) => [
   x,
@@ -101,13 +102,6 @@ function CalculateKnownCombos(pigment: string) {
   return Object.keys(Object.groupBy(pigmentCombos, (x) => x.result)).length;
 }
 
-// Extract unique pigment names
-const pigmentOptions = allPossiblePigments
-  .map((pigment) => ({
-    value: pigment,
-    label: `${pigment} (${CalculateKnownCombos(pigment)})`,
-  }))
-  .sort((a, b) => a.label.localeCompare(b.label));
 
 // Combo search index
 const comboSearchIndex = lunr(function () {
@@ -197,15 +191,22 @@ export default function ColorMixer(props: IColorMixerProps) {
         >
           Select a pigment:
         </label>
-        <Select
+        <AsyncSelect
+          cacheOptions
           inputId="pigment-select"
-          options={pigmentOptions}
-          value={
-            pigmentOptions.find((opt) => opt.value === selectedPigment) || null
-          }
+          loadOptions={(inputValue, callback) => {
+            callback(
+              searchService.search(inputValue).map((entry) => ({
+                value: entry.pigment,
+                label: `${entry.pigment} (${CalculateKnownCombos(entry.pigment)})`,
+              })),
+            );
+          }}
+          value={selectedPigment ? { value: selectedPigment, label: `${selectedPigment} (${CalculateKnownCombos(selectedPigment)})` } : null}
           onChange={(option) => setSelectedPigment(option?.value || "")}
           placeholder="Choose a pigment..."
           isClearable
+          defaultOptions
         />
       </div>
 

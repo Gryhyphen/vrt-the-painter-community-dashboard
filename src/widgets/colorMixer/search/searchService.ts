@@ -21,11 +21,29 @@ const knowledge = (() => {
       return name;
     }
     const normalized = normalizePigmentNameForLookup(pigment);
-    return LandmarkData.features
+
+    const matches = LandmarkData.features
       .filter((feature) =>
         feature.properties.name.match(new RegExp(normalized, "i")),
       )
-      .map((feature) => ({ pigment, ...feature }))[0];
+      .map((feature) => ({ pigment, ...feature }));
+    
+    if (matches.length > 1) {
+      throw new Error(
+        `Should only have 1 landmark per pigment, for pigment: "${pigment}", found ${matches.length}: ` +
+        matches.map((m) => m.properties.name).join(", "),
+      );
+    }
+
+    if (matches.length === 0) return {
+      pigment, properties: {
+        zone: 'unknown',
+        name: "",
+        category: "pigment"
+      }
+    } satisfies Partial<typeof matches[number]>;
+    
+    return matches[0];
   });
 
   const joinedRegions = joinedLandmarks.map((pigmentWithLandmark) => {
@@ -35,13 +53,15 @@ const knowledge = (() => {
     return { ...pigmentWithLandmark, region };
   });
 
-  return joinedRegions.map((x) => ({
-    pigment: x.pigment,
-    region: x.region,
-    knownCombinationResults: symmetricalKnownCombos
-      .filter((y) => x.pigment === y.pigment1)
-      .map((x) => x.result),
-  }));
+  return joinedRegions
+    .map((x) => ({
+      pigment: x.pigment,
+      region: x.region,
+      knownCombinationResults: symmetricalKnownCombos
+        .filter((y) => x.pigment === y.pigment1)
+        .map((x) => x.result),
+    }))
+    .sort((a, b) => a.pigment.localeCompare(b.pigment));
 })();
 
 class SearchService {
@@ -66,8 +86,16 @@ class SearchService {
   }
 
   search(searchText: string) {
-    const results = this.comboSearchIndex.search(`${searchText}~2 ${searchText}*`);
-    return results.map(result => knowledge[parseInt(result.ref)]);
+    searchText = searchText.trim();
+    if (!searchText) return knowledge;
+
+    try {
+      const results = this.comboSearchIndex.search(`${searchText}~2 ${searchText}*`);
+      return results.map(result => knowledge[parseInt(result.ref)]);
+    } catch (err) {
+      console.warn("Lunr search error:", err);
+      return knowledge;
+    }
   }
 }
 
